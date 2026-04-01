@@ -1,0 +1,37 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: GradeLabs
+  mail:
+    host: smtp.gmail.com
+    port: 587
+    username: "metriciouslabs@gmail.com"
+    password: "HelloMan@s@520"   # Replace with a Gmail App Password
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:8080
+
+jwt:
+  secret: ${JWT_SECRET:mySuperSecretKeyForGradeLabs2024!}
+  expiration: 86400000  # 24 hours
+
+cloudflare:
+  d1:
+    account-id: "9124004e7a8b57aa8532aa7b0b8b3d22"
+    database-id: "0f90c5dd-f3fa-499e-89bf-0983b2a2dd9e"
+    api-token: "cfut_qnkzImYkL7TlntBPKLoQJDm4PNtnlezGGIxhiBLIa10bedf1"
+    api-url: https://api.cloudflare.com/client/v4/accounts/${cloudflare.d1.account-id}/d1/database/${cloudflare.d1.database-id}/query
+
+logging:
+  level:
+    com.gradelabs: DEBUG

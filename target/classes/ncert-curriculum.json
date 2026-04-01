@@ -1,0 +1,28 @@
+[
+  {
+    "class": "1",
+    "subjects": [
+      {
+        "name": "Mathematics",
+        "chapters": ["Shapes and Space", "Numbers from One to Nine", "Addition", "Subtraction", "Numbers from Ten to Twenty", "Time", "Measurement", "Data Handling", "Patterns"]
+      },
+      {
+        "name": "English",
+        "chapters": ["A Happy Child", "Three Little Pigs", "After a Bath", "The Bubble, the Straw and the Shoe", "One Little Kitten", "Lalu and Peelu", "Once I Saw a Little Bird", "Mittu and the Yellow Mango", "Merry-Go-Round", "Circle", "If I Were an Apple", "Our Tree"]
+      }
+    ]
+  },
+  {
+    "class": "2",
+    "subjects": [
+      {
+        "name": "Mathematics",
+        "chapters": ["What is Long, What is Round?", "Counting in Groups", "How Much Can You Carry?", "Counting in Tens", "Patterns", "Footprints", "Jugs and Mugs", "Tens and Ones", "My Funday", "Add Our Points"]
+      },
+      {
+        "name": "English",
+        "chapters": ["First Day at School", "Haldi's Adventure", "I Am Lucky!", "Storm in the Garden", "Zoo Manners", "Funny Bunny", "The Wind and the Sun", "The Mumbai Musicians"]
+      }
+    ]
+  }
+]
