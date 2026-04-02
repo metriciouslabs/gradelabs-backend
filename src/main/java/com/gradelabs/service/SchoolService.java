@@ -3,6 +3,7 @@ package com.gradelabs.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.gradelabs.dto.request.SchoolRequest;
 import com.gradelabs.entity.School;
+import com.gradelabs.entity.User;
 import com.gradelabs.exception.ResourceNotFoundException;
 import com.gradelabs.repository.SchoolRepository;
 import com.gradelabs.repository.UserRepository;
@@ -45,10 +46,20 @@ public class SchoolService {
             throw new RuntimeException("School with email " + request.getEmail() + " already exists");
         }
 
+        // Create a User (principal) for authentication
+        User principalUser = new User();
+        principalUser.setEmail(request.getEmail());               // ✅ fixed: use request
+        principalUser.setPassword(passwordEncoder.encode(request.getPassword()));
+        principalUser.setFirstName(request.getPrincipalName());
+        principalUser.setLastName("");
+        principalUser.setRole("SCHOOL_ADMIN");
+        userRepository.save(principalUser);
+
+        // Now create the School entity
         School school = new School();
         school.setName(request.getName());
         school.setEmail(request.getEmail());
-        school.setPassword(passwordEncoder.encode(request.getPassword()));
+        school.setPassword(passwordEncoder.encode(request.getPassword())); // optional, if school has its own password
         school.setPrincipalName(request.getPrincipalName());
         school.setAddress(request.getAddress());
         school.setRegistrationId(request.getRegistrationId() != null ? request.getRegistrationId() : generateRegistrationId());

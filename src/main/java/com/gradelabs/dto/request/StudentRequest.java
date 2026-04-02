@@ -4,10 +4,12 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
+
 import java.math.BigDecimal;
 
 @Data
 public class StudentRequest {
+
     @NotBlank(message = "First name is required")
     private String firstName;
 
@@ -32,6 +34,6 @@ public class StudentRequest {
     @NotNull(message = "Class ID is required")
     private Long classId;
 
-    private BigDecimal feesPaid;
-    private BigDecimal feesTotal;
+    private BigDecimal feesPaid = BigDecimal.ZERO;
+    private BigDecimal feesTotal = BigDecimal.ZERO;
 }

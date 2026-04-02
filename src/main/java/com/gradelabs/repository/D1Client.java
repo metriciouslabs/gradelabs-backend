@@ -1,112 +1,110 @@
 package com.gradelabs.repository;
 
-import lombok.Data;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
 
-import java.util.Arrays;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 @Component
 @Slf4j
 public class D1Client {
 
     private final WebClient webClient;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     public D1Client(@Value("${cloudflare.d1.api-url}") String apiUrl,
                     @Value("${cloudflare.d1.api-token}") String apiToken) {
         this.webClient = WebClient.builder()
                 .baseUrl(apiUrl)
-                .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + apiToken)
-                .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .defaultHeader("Authorization", "Bearer " + apiToken)
+                .defaultHeader("Content-Type", MediaType.APPLICATION_JSON_VALUE)
                 .build();
     }
 
-    /**
-     * Execute a query with optional parameters (for SELECT, INSERT, UPDATE, DELETE).
-     */
-//    public List<Map<String, Object>> executeQuery(String sql, Object... params) {
-//        D1Request request = new D1Request();
-//        request.setSql(sql);
-//        request.setParams(params != null ? Arrays.asList(params) : List.of());
-//
-//        log.info("Sending to D1: sql={}, params={}", sql, request.getParams());
-//
-//        D1Response response = webClient.post()
-//                .bodyValue(request)
-//                .retrieve()
-//                .bodyToMono(D1Response.class)
-//                .block();
-//
-//        if (response != null && response.isSuccess()) {
-//            return response.getResult();
-//        } else {
-//            String errorMsg = response != null ? response.getErrors().toString() : "Unknown error";
-//            log.error("D1 query failed: {}", errorMsg);
-//            throw new RuntimeException("D1 query failed: " + errorMsg);
-//        }
-//    }
-
     public List<Map<String, Object>> executeQuery(String sql, Object... params) {
-        D1Request request = new D1Request();
-        request.setSql(sql);
-        request.setParams(Arrays.asList(params));
-        request.setRowMode("object"); // <-- add this
+        Map<String, Object> request = new HashMap<>();
+        request.put("sql", sql);
+        request.put("params", Arrays.asList(params));
+        request.put("rowMode", "object");
 
-        D1Response response = webClient.post()
+        String responseBody = webClient.post()
                 .bodyValue(request)
                 .retrieve()
-                .bodyToMono(D1Response.class)
+                .onStatus(status -> status.is4xxClientError(), clientResponse ->
+                        clientResponse.bodyToMono(String.class)
+                                .flatMap(errorBody -> {
+                                    log.error("D1 API error: {}", errorBody);
+                                    return Mono.error(new RuntimeException("D1 query failed: " + errorBody));
+                                })
+                )
+                .bodyToMono(String.class)
                 .block();
 
-        if (response != null && response.isSuccess()) {
-            return response.getResult();
-        } else {
-            String errorMsg = response != null ? response.getErrors().toString() : "Unknown error";
-            log.error("D1 query failed: {}", errorMsg);
-            throw new RuntimeException("D1 query failed: " + errorMsg);
+        log.debug("Raw D1 response: {}", responseBody);
+
+        try {
+            JsonNode root = objectMapper.readTree(responseBody);
+            // Check top-level success flag
+            if (!root.path("success").asBoolean()) {
+                String errors = root.path("errors").toString();
+                throw new RuntimeException("D1 query unsuccessful: " + errors);
+            }
+
+            // The actual results are inside result[0].results
+            JsonNode resultArray = root.path("result");
+            if (!resultArray.isArray() || resultArray.isEmpty()) {
+                return Collections.emptyList();
+            }
+            JsonNode firstResult = resultArray.get(0);
+            JsonNode resultsArray = firstResult.path("results");
+            if (!resultsArray.isArray()) {
+                return Collections.emptyList();
+            }
+
+            List<Map<String, Object>> rows = new ArrayList<>();
+            for (JsonNode rowNode : resultsArray) {
+                Map<String, Object> row = objectMapper.convertValue(rowNode, Map.class);
+                // Normalise keys to lower case
+                Map<String, Object> lowerCaseRow = new HashMap<>();
+                for (Map.Entry<String, Object> entry : row.entrySet()) {
+                    lowerCaseRow.put(entry.getKey().toLowerCase(), entry.getValue());
+                }
+                rows.add(lowerCaseRow);
+            }
+            return rows;
+        } catch (Exception e) {
+            log.error("Failed to parse D1 response", e);
+            throw new RuntimeException("D1 response parsing error", e);
         }
     }
 
-    @Data
-    private static class D1Request {
-        private String sql;
-        private List<Object> params;
-        private String rowMode;
-    }
-
-    /**
-     * Execute a schema statement (DDL) without parameters.
-     */
     public void executeSchemaStatement(String sql) {
-        if (sql == null || sql.trim().isEmpty()) return;
+        // For DDL statements, we don't need to parse rows
+        Map<String, Object> request = new HashMap<>();
+        request.put("sql", sql);
+        request.put("params", Collections.emptyList());
+        request.put("rowMode", "object");
 
-        Map<String, Object> request = Map.of("sql", sql);
-
-        String response = webClient.post()
+        String responseBody = webClient.post()
                 .bodyValue(request)
                 .retrieve()
                 .bodyToMono(String.class)
                 .block();
 
-        log.info("Executed schema: {} → {}", sql, response);
-    }
-
-//    @Data
-//    private static class D1Request {
-//        private String sql;
-//        private List<Object> params = List.of(); // default empty list
-//    }
-
-    @Data
-    private static class D1Response {
-        private boolean success;
-        private List<Map<String, Object>> result;
-        private List<Object> errors;
+        try {
+            JsonNode root = objectMapper.readTree(responseBody);
+            if (!root.path("success").asBoolean()) {
+                String errors = root.path("errors").toString();
+                throw new RuntimeException("Schema statement failed: " + errors);
+            }
+        } catch (Exception e) {
+            throw new RuntimeException("Schema statement error", e);
+        }
     }
 }

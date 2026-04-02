@@ -1,5 +1,6 @@
 package com.gradelabs.service;
 
+import com.gradelabs.dto.request.StudentRequest;
 import com.gradelabs.dto.response.StudentResponse;
 import com.gradelabs.entity.Attendance;
 import com.gradelabs.entity.Mark;
@@ -9,6 +10,7 @@ import com.gradelabs.repository.AttendanceRepository;
 import com.gradelabs.repository.MarkRepository;
 import com.gradelabs.repository.StudentRepository;
 import com.gradelabs.repository.UserRepository;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.time.YearMonth;
@@ -24,15 +26,18 @@ public class StudentService {
     private final UserRepository userRepository;
     private final MarkRepository markRepository;
     private final AttendanceRepository attendanceRepository;
+    private final PasswordEncoder passwordEncoder;
 
     public StudentService(StudentRepository studentRepository,
                           UserRepository userRepository,
                           MarkRepository markRepository,
-                          AttendanceRepository attendanceRepository) {
+                          AttendanceRepository attendanceRepository,
+                          PasswordEncoder passwordEncoder) {
         this.studentRepository = studentRepository;
         this.userRepository = userRepository;
         this.markRepository = markRepository;
         this.attendanceRepository = attendanceRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
     public Student getStudentByUserId(Long userId) {
@@ -61,6 +66,30 @@ public class StudentService {
         fees.put("total", student.getFeesTotal());
         fees.put("due", student.getFeesTotal().subtract(student.getFeesPaid()));
         return fees;
+    }
+
+    public Student addStudent(StudentRequest request, Long schoolId) {
+        // 1. Create User
+        User user = new User();
+        user.setEmail(request.getEmail());
+        user.setPassword(passwordEncoder.encode(request.getPassword()));  // ✅ encode here
+        user.setFirstName(request.getFirstName());
+        user.setLastName(request.getLastName());
+        user.setRole("STUDENT");
+        userRepository.save(user);
+
+        // 2. Create Student entity
+        Student student = new Student();
+        student.setUserId(user.getId());
+        student.setRollNumber(request.getRollNumber());
+        student.setFatherName(request.getFatherName());
+        student.setMotherName(request.getMotherName());
+        student.setParentContact(request.getParentContact());
+        student.setParentEmail(request.getParentEmail());
+        student.setClassId(request.getClassId());
+        student.setFeesPaid(request.getFeesPaid());
+        student.setFeesTotal(request.getFeesTotal());
+        return studentRepository.save(student);
     }
 
     public List<StudentResponse> getStudentsByClass(Long classId) {

@@ -5,17 +5,22 @@ import com.gradelabs.entity.PasswordResetToken;
 import com.gradelabs.entity.User;
 import com.gradelabs.repository.PasswordResetTokenRepository;
 import com.gradelabs.repository.UserRepository;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
+@Slf4j
 @Service
 public class AuthService {
 
@@ -41,10 +46,34 @@ public class AuthService {
     }
 
     public String authenticate(String email, String password) {
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(email, password)
+        if (password == null || password.isBlank()) {
+            throw new BadCredentialsException("Invalid email or password");
+        }
+
+        String trimmedPassword = password.trim();
+
+        // Retrieve user from DB
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new BadCredentialsException("Invalid email or password"));
+
+        // after verifying the password:
+        if (!passwordEncoder.matches(trimmedPassword, user.getPassword())) {
+            log.warn("Password mismatch for user: {}", email);
+            throw new BadCredentialsException("Invalid email or password");
+        }
+
+        // Build UserDetails from your User entity (map role -> authorities)
+        List<SimpleGrantedAuthority> authorities = List.of(
+                new SimpleGrantedAuthority("ROLE_" + user.getRole().toUpperCase())
         );
-        UserDetails userDetails = (UserDetails) authentication.getPrincipal();
+
+        UserDetails userDetails = org.springframework.security.core.userdetails.User.builder()
+                .username(user.getEmail())
+                .password(user.getPassword()) // encoded value from DB
+                .authorities(authorities)
+                .build();
+
+        // Generate and return JWT
         return jwtService.generateToken(userDetails);
     }
 
@@ -87,5 +116,9 @@ public class AuthService {
 
         resetToken.setUsed(true);
         tokenRepository.save(resetToken);
+    }
+
+    public String encodePassword(String rawPassword) {
+        return passwordEncoder.encode(rawPassword);
     }
 }
